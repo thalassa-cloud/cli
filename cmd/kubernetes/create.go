@@ -60,6 +60,10 @@ var (
 	createNodePoolAnnotations    []string
 	createNodePoolTaints         []string
 	createNodePoolSecurityGroups []string
+	// Control plane security and storage flags
+	createSecurityGroups []string
+	createAllowedCIDRs   []string
+	createThalassaCSI    string
 )
 
 var createCmd = &cobra.Command{
@@ -319,6 +323,28 @@ Examples:
 			createReq.DefaultNetworkPolicy = kubernetes.KubernetesDefaultNetworkPolicyAllowAll
 		}
 
+		if len(createSecurityGroups) > 0 {
+			createReq.SecurityGroupAttachments = createSecurityGroups
+		}
+
+		if len(createAllowedCIDRs) > 0 {
+			createReq.ApiServerACLs = kubernetes.KubernetesApiServerACLs{
+				AllowedCIDRs: createAllowedCIDRs,
+			}
+		}
+
+		if createThalassaCSI != "" {
+			switch kubernetes.KubernetesClusterCSIDeployment(createThalassaCSI) {
+			case kubernetes.KubernetesClusterCSIDeploymentManaged, kubernetes.KubernetesClusterCSIDeploymentDisabled:
+			default:
+				return fmt.Errorf("invalid --thalassa-csi value: %s (expected managed or disabled)", createThalassaCSI)
+			}
+			deployment := kubernetes.KubernetesClusterCSIDeployment(createThalassaCSI)
+			createReq.Storage = &kubernetes.KubernetesClusterStorage{
+				ThalassaCSI: &deployment,
+			}
+		}
+
 		// Set upgrade policy and schedule
 		if createUpgradeScheduleDay != "" || createUpgradeScheduleStart != "" {
 			// Upgrade schedule is provided, set auto-upgrade policy
@@ -545,6 +571,9 @@ func init() {
 	createCmd.Flags().StringVar(&createPodSecurityStandards, "pod-security-standards", "", "Pod security standards profile: baseline, restricted, or privileged (default: baseline)")
 	createCmd.Flags().StringVar(&createAuditLogProfile, "audit-log-profile", "", "Audit log profile: none, basic, or metadata (default: none)")
 	createCmd.Flags().StringVar(&createDefaultNetworkPolicy, "default-network-policy", "", "Default network policy: allow-all, deny-all, or none (default: allow-all)")
+	createCmd.Flags().StringSliceVar(&createSecurityGroups, "security-groups", []string{}, "Security group identities to attach to the control plane VPC-internal endpoint")
+	createCmd.Flags().StringSliceVar(&createAllowedCIDRs, "allowed-cidrs", []string{}, "CIDRs allowed to access the public API server endpoint")
+	createCmd.Flags().StringVar(&createThalassaCSI, "thalassa-csi", "", "Thalassa CSI deployment: managed or disabled (create-only)")
 
 	// Node pool flags
 	createCmd.Flags().StringVar(&createNodePoolName, "node-pool-name", "worker", "Name of the node pool")
@@ -561,7 +590,7 @@ func init() {
 	createCmd.Flags().StringSliceVar(&createNodePoolLabels, "node-labels", []string{}, "Node labels in key=value format (applied to Kubernetes nodes)")
 	createCmd.Flags().StringSliceVar(&createNodePoolAnnotations, "node-annotations", []string{}, "Node annotations in key=value format (applied to Kubernetes nodes)")
 	createCmd.Flags().StringSliceVar(&createNodePoolTaints, "node-taints", []string{}, "Node taints in key=value:effect or key:effect format (e.g., 'dedicated=gpu:NoSchedule')")
-	createCmd.Flags().StringSliceVar(&createNodePoolSecurityGroups, "security-groups", []string{}, "Security group identities to attach to node pool machines")
+	createCmd.Flags().StringSliceVar(&createNodePoolSecurityGroups, "node-pool-security-groups", []string{}, "Security group identities to attach to node pool machines")
 
 	// Register completions
 	_ = createCmd.RegisterFlagCompletionFunc("region", completion.CompleteRegionEnhanced)
@@ -594,6 +623,11 @@ func init() {
 	})
 	_ = createCmd.RegisterFlagCompletionFunc("default-network-policy", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return []string{"allow-all", "deny-all", "none"}, cobra.ShellCompDirectiveNoFileComp
+	})
+	_ = createCmd.RegisterFlagCompletionFunc("security-groups", completion.CompleteSecurityGroupID)
+	_ = createCmd.RegisterFlagCompletionFunc("node-pool-security-groups", completion.CompleteSecurityGroupID)
+	_ = createCmd.RegisterFlagCompletionFunc("thalassa-csi", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		return []string{"managed", "disabled"}, cobra.ShellCompDirectiveNoFileComp
 	})
 }
 
