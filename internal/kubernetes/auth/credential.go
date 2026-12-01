@@ -12,7 +12,13 @@ import (
 	"github.com/thalassa-cloud/client-go/thalassa"
 )
 
-const execCredentialAPIVersion = "client.authentication.k8s.io/v1"
+const (
+	execCredentialAPIVersion = "client.authentication.k8s.io/v1"
+	// defaultSessionLifetime is the lifetime requested for exec-plugin cluster sessions.
+	defaultSessionLifetime = 5 * time.Minute
+	// credentialExpirySkew refreshes the credential slightly before server-side expiry.
+	credentialExpirySkew = 30 * time.Second
+)
 
 type execCredential struct {
 	APIVersion string               `json:"apiVersion"`
@@ -27,8 +33,9 @@ type execCredentialStatus struct {
 
 // WriteExecCredential fetches a cluster session token and writes kubectl ExecCredential JSON.
 func WriteExecCredential(ctx context.Context, client thalassa.Client, clusterIdentity string, out io.Writer) error {
+	sessionLifetime := defaultSessionLifetime
 	session, err := client.Kubernetes().GetKubernetesClusterKubeconfigWithParams(ctx, clusterIdentity, kubernetes.KubeconfigParams{
-		SessionLifetime: 5 * time.Minute,
+		SessionLifetime: sessionLifetime,
 	})
 	if err != nil {
 		return err
@@ -37,16 +44,29 @@ func WriteExecCredential(ctx context.Context, client thalassa.Client, clusterIde
 		return fmt.Errorf("cluster %q returned an empty session token", clusterIdentity)
 	}
 
+	expiresAt := execCredentialExpiration(time.Now().UTC(), sessionLifetime)
 	credential := execCredential{
 		APIVersion: execCredentialAPIVersion,
 		Kind:       "ExecCredential",
 		Status: execCredentialStatus{
-			Token: session.Token,
+			Token:               session.Token,
+			ExpirationTimestamp: &expiresAt,
 		},
 	}
 
 	encoder := json.NewEncoder(out)
 	return encoder.Encode(credential)
+}
+
+// execCredentialExpiration returns when client-go should refresh the credential.
+// Uses the requested session lifetime minus a small skew so refresh happens before
+// the token dies on the server.
+func execCredentialExpiration(now time.Time, sessionLifetime time.Duration) time.Time {
+	skew := credentialExpirySkew
+	if sessionLifetime > 0 && skew >= sessionLifetime {
+		skew = sessionLifetime / 10
+	}
+	return now.Add(sessionLifetime - skew)
 }
 
 // ExecutablePath returns the absolute path to the current tcloud binary, falling back to argv0.
