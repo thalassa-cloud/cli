@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,9 +38,11 @@ func TestWriteExecCredential(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	before := time.Now().UTC()
 	var out bytes.Buffer
 	err = auth.WriteExecCredential(context.Background(), apiClient, "cluster-id", &out)
 	require.NoError(t, err)
+	after := time.Now().UTC()
 
 	var credential map[string]any
 	require.NoError(t, json.Unmarshal(out.Bytes(), &credential))
@@ -49,4 +52,15 @@ func TestWriteExecCredential(t *testing.T) {
 	status, ok := credential["status"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "session-token", status["token"])
+
+	rawExpiry, ok := status["expirationTimestamp"].(string)
+	require.True(t, ok, "expirationTimestamp must be set")
+	expiresAt, err := time.Parse(time.RFC3339, rawExpiry)
+	require.NoError(t, err)
+
+	wantNear := 5*time.Minute - 30*time.Second
+	minExpiry := before.Add(wantNear - 2*time.Second)
+	maxExpiry := after.Add(wantNear + 2*time.Second)
+	assert.True(t, !expiresAt.Before(minExpiry) && !expiresAt.After(maxExpiry),
+		"expirationTimestamp %s not within [%s, %s]", expiresAt, minExpiry, maxExpiry)
 }
