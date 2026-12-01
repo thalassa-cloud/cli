@@ -90,6 +90,7 @@ var listCmd = &cobra.Command{
 				ngw.Vpc.Name,
 				regionName,
 				ngw.EndpointIP,
+				ngw.EndpointIPv6,
 				formattime.FormatTime(ngw.CreatedAt.Local(), showExactTime),
 			}
 
@@ -111,7 +112,7 @@ var listCmd = &cobra.Command{
 		if noHeader {
 			table.Print(nil, body)
 		} else {
-			headers := []string{"ID", "Name", "Status", "VPC", "Region", "IP", "Age"}
+			headers := []string{"ID", "Name", "Status", "VPC", "Region", "IP", "IPv6", "Age"}
 			if showLabels {
 				headers = append(headers, "Labels")
 			}

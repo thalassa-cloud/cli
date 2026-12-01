@@ -47,6 +47,9 @@ var viewCmd = &cobra.Command{
 		fmt.Printf("  Description: %s\n", natGateway.Description)
 		fmt.Printf("  Status: %s\n", natGateway.Status)
 		fmt.Printf("  Endpoint IP: %s\n", natGateway.EndpointIP)
+		if natGateway.EndpointIPv6 != "" {
+			fmt.Printf("  Endpoint IPv6: %s\n", natGateway.EndpointIPv6)
+		}
 		fmt.Printf("  IPv4 IP: %s\n", natGateway.V4IP)
 		fmt.Printf("  Created: %s\n", formattime.FormatTime(natGateway.CreatedAt.Local(), false))
 		fmt.Printf("  Updated: %s\n", formattime.FormatTime(natGateway.UpdatedAt.Local(), false))
