@@ -5,7 +5,12 @@ import (
 	"github.com/thalassa-cloud/cli/cmd/dbaas/backup"
 	backupschedules "github.com/thalassa-cloud/cli/cmd/dbaas/backup-schedules"
 	backupstores "github.com/thalassa-cloud/cli/cmd/dbaas/backup-stores"
+	"github.com/thalassa-cloud/cli/cmd/dbaas/databases"
+	"github.com/thalassa-cloud/cli/cmd/dbaas/grants"
+	"github.com/thalassa-cloud/cli/cmd/dbaas/maintenances"
 	"github.com/thalassa-cloud/cli/cmd/dbaas/recovery"
+	"github.com/thalassa-cloud/cli/cmd/dbaas/revisions"
+	"github.com/thalassa-cloud/cli/cmd/dbaas/roles"
 )
 
 var DbaasCmd = &cobra.Command{
@@ -20,5 +25,10 @@ func init() {
 	DbaasCmd.AddCommand(backup.BackupCmd)
 	DbaasCmd.AddCommand(backupschedules.BackupSchedulesCmd)
 	DbaasCmd.AddCommand(backupstores.BackupStoresCmd)
+	DbaasCmd.AddCommand(databases.DatabasesCmd)
+	DbaasCmd.AddCommand(grants.GrantsCmd)
+	DbaasCmd.AddCommand(maintenances.MaintenancesCmd)
 	DbaasCmd.AddCommand(recovery.RecoveryCmd)
+	DbaasCmd.AddCommand(revisions.RevisionsCmd)
+	DbaasCmd.AddCommand(roles.RolesCmd)
 }
