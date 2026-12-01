@@ -97,8 +97,8 @@ bin
 Session.vim
 # temporary
 .netrwhist
-# auto-generated tag files
-tags
+# auto-generated tag files (root only; keep cmd/.../tags/ packages)
+/tags
 
 ### VisualStudioCode ###
 .vscode/*
