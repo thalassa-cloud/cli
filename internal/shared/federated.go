@@ -17,15 +17,12 @@ func ParseAccessCredentialScopes(ss []string) ([]clientiam.AccessCredentialsScop
 	out := make([]clientiam.AccessCredentialsScope, 0, len(ss))
 	for _, s := range ss {
 		s = strings.TrimSpace(s)
-		switch clientiam.AccessCredentialsScope(s) {
-		case clientiam.AccessCredentialsScopeAPIRead,
-			clientiam.AccessCredentialsScopeAPIWrite,
-			clientiam.AccessCredentialsScopeKubernetes,
-			clientiam.AccessCredentialsScopeObjectStorage:
-			out = append(out, clientiam.AccessCredentialsScope(s))
-		default:
-			return nil, fmt.Errorf("invalid scope %q (allowed: api:read, api:write, kubernetes, objectStorage)", s)
+		if s == "" {
+			return nil, fmt.Errorf("scope must not be empty")
 		}
+		// Scopes are validated by the API; accept any non-empty value so new
+		// scopes work without a CLI release that updates a client allowlist.
+		out = append(out, clientiam.AccessCredentialsScope(s))
 	}
 	return out, nil
 }

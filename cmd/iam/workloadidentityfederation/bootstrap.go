@@ -132,7 +132,7 @@ func init() {
 	p.StringSliceVar(&flagRoles, "role", nil, "Organisation role identity, slug, or name (repeatable; at least one --role or --policy required)")
 	p.StringSliceVar(&flagPolicies, "policy", nil, "IAM policy identity, slug, or name (repeatable; at least one --role or --policy required)")
 	p.StringSliceVar(&flagTrustedAudiences, "trusted-audience", nil, "JWT aud values to trust (repeatable; default: current context API URL, e.g. https://api.thalassa.cloud)")
-	p.StringSliceVar(&flagScopes, "scope", nil, "Federated identity allowed scopes: api:read, api:write, kubernetes, objectStorage (default: api:read,api:write)")
+	p.StringSliceVar(&flagScopes, "scope", nil, "Federated identity allowed scopes (default: api:read,api:write). Examples: api:read, api:write, kubernetes, objectStorage")
 	p.StringVar(&flagProviderName, "provider-name", "", "Optional display name when creating the federated identity provider")
 	p.StringVar(&flagProviderDesc, "provider-description", "", "Optional description when creating the federated identity provider")
 	p.StringVar(&flagBootstrapName, "name", "", "Base name for the Thalassa service account and federated identity (federated identity becomes <name>-fi; default: wif-<platform>-<key>)")

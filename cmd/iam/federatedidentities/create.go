@@ -101,7 +101,7 @@ func init() {
 	createCmd.Flags().StringVar(&createSubject, "subject", "", "OIDC sub claim for this identity")
 	createCmd.Flags().StringSliceVar(&createAudiences, "trusted-audience", nil, "Trusted JWT audiences (repeatable)")
 	createCmd.Flags().StringVar(&createAudienceMode, "audience-match-mode", "", "exact, any (default), or all")
-	createCmd.Flags().StringSliceVar(&createScopes, "scope", nil, "Allowed scopes: api:read, api:write, kubernetes, objectStorage (repeatable)")
+	createCmd.Flags().StringSliceVar(&createScopes, "scope", nil, "Allowed scopes (repeatable; validated by the API). Examples: api:read, api:write, kubernetes, objectStorage")
 	createCmd.Flags().StringVar(&createExpiresAt, "expires-at", "", "RFC3339 expiry time")
 	createCmd.Flags().StringVar(&createConditions, "conditions", "", "Conditions as JSON object")
 	createCmd.Flags().StringVar(&createConditionsFile, "conditions-file", "", "Path to JSON file for conditions")

@@ -29,7 +29,7 @@ tcloud iam federated-identities create [flags]
       --name string                  Display name
       --no-header                    Do not print table headers
       --provider string              Federated identity provider identity
-      --scope strings                Allowed scopes: api:read, api:write, kubernetes, objectStorage (repeatable)
+      --scope strings                Allowed scopes (repeatable; validated by the API). Examples: api:read, api:write, kubernetes, objectStorage
       --service-account string       Service account identity to bind
       --subject string               OIDC sub claim for this identity
       --trusted-audience strings     Trusted JWT audiences (repeatable)
