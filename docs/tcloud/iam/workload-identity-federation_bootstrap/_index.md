@@ -37,7 +37,7 @@ Subcommands:
       --provider-description string   Optional description when creating the federated identity provider
       --provider-name string          Optional display name when creating the federated identity provider
       --role strings                  Organisation role identity, slug, or name (repeatable; at least one --role or --policy required)
-      --scope strings                 Federated identity allowed scopes: api:read, api:write, kubernetes, objectStorage (default: api:read,api:write)
+      --scope strings                 Federated identity allowed scopes (default: api:read,api:write). Examples: api:read, api:write, kubernetes, objectStorage
       --trusted-audience strings      JWT aud values to trust (repeatable; default: current context API URL, e.g. https://api.thalassa.cloud)
 ```
 

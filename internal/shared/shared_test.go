@@ -71,13 +71,64 @@ func TestPromptStringFrom(t *testing.T) {
 }
 
 func TestParseAccessCredentialScopes(t *testing.T) {
-	got, err := ParseAccessCredentialScopes([]string{"api:read", "kubernetes"})
-	require.NoError(t, err, "should not error")
-	assert.Equal(t, []clientiam.AccessCredentialsScope{
-		clientiam.AccessCredentialsScopeAPIRead,
-		clientiam.AccessCredentialsScopeKubernetes,
-	}, got)
+	tests := []struct {
+		name    string
+		input   []string
+		want    []clientiam.AccessCredentialsScope
+		wantErr bool
+	}{
+		{
+			name:  "nil",
+			input: nil,
+			want:  nil,
+		},
+		{
+			name:  "empty slice",
+			input: []string{},
+			want:  nil,
+		},
+		{
+			name:  "known scopes",
+			input: []string{"api:read", "kubernetes"},
+			want: []clientiam.AccessCredentialsScope{
+				clientiam.AccessCredentialsScopeAPIRead,
+				clientiam.AccessCredentialsScopeKubernetes,
+			},
+		},
+		{
+			name:  "unknown scopes pass through",
+			input: []string{"dns", "  objectStorage  "},
+			want: []clientiam.AccessCredentialsScope{
+				clientiam.AccessCredentialsScope("dns"),
+				clientiam.AccessCredentialsScopeObjectStorage,
+			},
+		},
+		{
+			name:    "empty value",
+			input:   []string{""},
+			wantErr: true,
+		},
+		{
+			name:    "whitespace only",
+			input:   []string{"   "},
+			wantErr: true,
+		},
+		{
+			name:    "empty among valid",
+			input:   []string{"api:read", ""},
+			wantErr: true,
+		},
+	}
 
-	_, err = ParseAccessCredentialScopes([]string{"nope"})
-	require.Error(t, err, "should error")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseAccessCredentialScopes(tt.input)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
