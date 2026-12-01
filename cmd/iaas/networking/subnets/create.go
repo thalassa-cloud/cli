@@ -20,6 +20,7 @@ const (
 	CreateFlagDescription = "description"
 	CreateFlagVpc         = "vpc"
 	CreateFlagCIDR        = "cidr"
+	CreateFlagCIDRIPv6    = "cidr-ipv6"
 
 	CreateFlagLabels      = "labels"
 	CreateFlagAnnotations = "annotations"
@@ -49,8 +50,8 @@ var createCmd = &cobra.Command{
 		if createSubnetValues.VpcIdentity == "" {
 			return fmt.Errorf("vpc is required")
 		}
-		if createSubnetValues.Cidr == "" {
-			return fmt.Errorf("cidr is required")
+		if createSubnetValues.Cidr == "" && createSubnetValues.CidrIPv6 == "" {
+			return fmt.Errorf("at least one of --cidr or --cidr-ipv6 is required")
 		}
 
 		vpc, err := iaasutil.GetVPCByIdentitySlugOrName(cmd.Context(), tcclient.IaaS(), createSubnetValues.VpcIdentity)
@@ -97,18 +98,27 @@ var createCmd = &cobra.Command{
 			fmt.Println("Subnet is ready")
 		}
 
+		cidr := subnet.Cidr
+		if cidr == "" {
+			cidr = "-"
+		}
+		cidrIPv6 := subnet.CidrIPv6
+		if cidrIPv6 == "" {
+			cidrIPv6 = "-"
+		}
 		body := make([][]string, 0, 1)
 		body = append(body, []string{
 			subnet.Identity,
 			subnet.Name,
 			vpc.Name,
-			subnet.Cidr,
+			cidr,
+			cidrIPv6,
 			formattime.FormatTime(subnet.CreatedAt.Local(), showExactTime),
 		})
 		if noHeader {
 			table.Print(nil, body)
 		} else {
-			table.Print([]string{"ID", "Name", "VPC", "CIDR", "Age"}, body)
+			table.Print([]string{"ID", "Name", "VPC", "CIDR", "CIDR IPv6", "Age"}, body)
 		}
 		return nil
 	},
@@ -120,7 +130,8 @@ func init() {
 	createCmd.Flags().StringVar(&createSubnetValues.Name, CreateFlagName, "", "Name of the subnet")
 	createCmd.Flags().StringVar(&createSubnetValues.Description, CreateFlagDescription, "", "Description of the subnet")
 	createCmd.Flags().StringVar(&createSubnetValues.VpcIdentity, CreateFlagVpc, "", "VPC of the subnet")
-	createCmd.Flags().StringVar(&createSubnetValues.Cidr, CreateFlagCIDR, "", "CIDR of the subnet")
+	createCmd.Flags().StringVar(&createSubnetValues.Cidr, CreateFlagCIDR, "", "IPv4 CIDR of the subnet")
+	createCmd.Flags().StringVar(&createSubnetValues.CidrIPv6, CreateFlagCIDRIPv6, "", "IPv6 CIDR of the subnet")
 	createCmd.Flags().BoolVar(&createSubnetWait, "wait", false, "Wait for the subnet to be ready before returning")
 	createCmd.Flags().DurationVar(&createSubnetWaitTimeout, "wait-timeout", 10*time.Minute, "Maximum time to wait for the subnet to be ready")
 	createCmd.Flags().StringSliceVar(&createSubnetLabels, CreateFlagLabels, []string{}, "Labels in key=value format (can be specified multiple times)")

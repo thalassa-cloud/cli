@@ -69,12 +69,21 @@ var getCmd = &cobra.Command{
 				vpcName = subnet.VpcIdentity
 			}
 
+			cidr := subnet.Cidr
+			if cidr == "" {
+				cidr = "-"
+			}
+			cidrIPv6 := subnet.CidrIPv6
+			if cidrIPv6 == "" {
+				cidrIPv6 = "-"
+			}
 			row := []string{
 				subnet.Identity,
 				subnet.Name,
 				string(subnet.Status),
 				vpcName,
-				subnet.Cidr,
+				cidr,
+				cidrIPv6,
 				formattime.FormatTime(subnet.CreatedAt.Local(), showExactTime),
 			}
 
@@ -96,7 +105,7 @@ var getCmd = &cobra.Command{
 		if noHeader {
 			table.Print(nil, body)
 		} else {
-			headers := []string{"ID", "Name", "Status", "VPC", "CIDR", "Age"}
+			headers := []string{"ID", "Name", "Status", "VPC", "CIDR", "CIDR IPv6", "Age"}
 			if showLabels {
 				headers = append(headers, "Labels")
 			}
