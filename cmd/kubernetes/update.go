@@ -26,6 +26,8 @@ var (
 	updateDefaultNetworkPolicy  *string
 	updateUpgradeScheduleDay    *string
 	updateUpgradeScheduleStart  *string
+	updateSecurityGroups        []string
+	updateAllowedCIDRs          []string
 	updateWait                  bool
 	updateWaitTimeout           time.Duration
 )
@@ -188,24 +190,53 @@ to manage labels and annotations separately.`,
 			updateReq.AutoUpgradePolicy = kubernetes.KubernetesClusterAutoUpgradePolicyLatestStable
 		}
 
-		// Check if there are any updates
-		if updateReq.Name == nil &&
-			updateReq.Description == nil &&
-			updateReq.KubernetesVersionIdentity == nil &&
-			updateReq.DisablePublicEndpoint == nil &&
-			updateReq.KubeProxyMode == nil &&
-			updateReq.KubeProxyDeployment == nil &&
-			updateReq.PodSecurityStandardsProfile == nil &&
-			updateReq.AuditLogProfile == nil &&
-			updateReq.DefaultNetworkPolicy == nil &&
-			updateReq.MaintenanceDay == nil &&
-			updateReq.MaintenanceStartAt == nil {
+		securityGroupsChanged := cmd.Flags().Changed("security-groups")
+		allowedCIDRsChanged := cmd.Flags().Changed("allowed-cidrs")
+
+		if securityGroupsChanged {
+			updateReq.SecurityGroupAttachments = updateSecurityGroups
+		}
+
+		hasClusterUpdate := updateReq.Name != nil ||
+			updateReq.Description != nil ||
+			updateReq.KubernetesVersionIdentity != nil ||
+			updateReq.DisablePublicEndpoint != nil ||
+			updateReq.KubeProxyMode != nil ||
+			updateReq.KubeProxyDeployment != nil ||
+			updateReq.PodSecurityStandardsProfile != nil ||
+			updateReq.AuditLogProfile != nil ||
+			updateReq.DefaultNetworkPolicy != nil ||
+			updateReq.MaintenanceDay != nil ||
+			updateReq.MaintenanceStartAt != nil ||
+			securityGroupsChanged
+
+		if !hasClusterUpdate && !allowedCIDRsChanged {
 			return fmt.Errorf("no updates specified")
 		}
 
-		updatedCluster, err := client.Kubernetes().UpdateKubernetesCluster(ctx, cluster.Identity, updateReq)
-		if err != nil {
-			return fmt.Errorf("failed to update cluster: %w", err)
+		var updatedCluster *kubernetes.KubernetesCluster
+
+		if hasClusterUpdate {
+			var err error
+			updatedCluster, err = client.Kubernetes().UpdateKubernetesCluster(ctx, cluster.Identity, updateReq)
+			if err != nil {
+				return fmt.Errorf("failed to update cluster: %w", err)
+			}
+		}
+
+		// Prefer the dedicated API server ACL endpoint when --allowed-cidrs is set.
+		if allowedCIDRsChanged {
+			var err error
+			updatedCluster, err = client.Kubernetes().UpdateKubernetesClusterApiServerACL(ctx, cluster.Identity, kubernetes.UpdateKubernetesClusterApiServerACLRequest{
+				AllowedCIDRs: updateAllowedCIDRs,
+			})
+			if err != nil {
+				return fmt.Errorf("failed to update API server ACL: %w", err)
+			}
+		}
+
+		if updatedCluster == nil {
+			updatedCluster = cluster
 		}
 
 		if updateWait {
@@ -261,6 +292,8 @@ func init() {
 	updateDefaultNetworkPolicy = updateCmd.Flags().String("default-network-policy", "", "Default network policy: allow-all, deny-all, or none")
 	updateUpgradeScheduleDay = updateCmd.Flags().String("maintenance-day", "", "Maintenance day: 0-6, Sunday-Saturday, or day name")
 	updateUpgradeScheduleStart = updateCmd.Flags().String("maintenance-start", "", "Maintenance start time: HH:MM format (e.g., '02:00' or '14:30')")
+	updateCmd.Flags().StringSliceVar(&updateSecurityGroups, "security-groups", []string{}, "Security group identities to attach to the control plane VPC-internal endpoint (replaces existing)")
+	updateCmd.Flags().StringSliceVar(&updateAllowedCIDRs, "allowed-cidrs", []string{}, "CIDRs allowed to access the public API server endpoint (empty clears the ACL)")
 	updateCmd.Flags().BoolVar(&updateWait, "wait", false, "Wait for the cluster update to complete")
 	updateCmd.Flags().DurationVar(&updateWaitTimeout, "wait-timeout", 20*time.Minute, "Maximum time to wait for the cluster update to complete")
 
@@ -283,4 +316,5 @@ func init() {
 	_ = updateCmd.RegisterFlagCompletionFunc("maintenance-day", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return []string{"0", "sunday", "1", "monday", "2", "tuesday", "3", "wednesday", "4", "thursday", "5", "friday", "6", "saturday"}, cobra.ShellCompDirectiveNoFileComp
 	})
+	_ = updateCmd.RegisterFlagCompletionFunc("security-groups", completion.CompleteSecurityGroupID)
 }

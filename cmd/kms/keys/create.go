@@ -89,7 +89,7 @@ func init() {
 	createCmd.Flags().StringVar(&createDescription, "description", "", "Key description")
 	createCmd.Flags().StringSliceVar(&createLabels, "labels", nil, "Labels as key=value (repeatable)")
 	createCmd.Flags().StringSliceVar(&createAnnotations, "annotations", nil, "Annotations as key=value (repeatable)")
-	createCmd.Flags().StringVar(&createKeyType, "key-type", "", "Key type (aes128-gcm96, aes256-gcm96, chacha20-poly1305, ed25519, ecdsa-p256/384/521, rsa-2048/3072/4096, hmac, hmac-sha256, hmac-sha512)")
+	createCmd.Flags().StringVar(&createKeyType, "key-type", "", "Key type (aes128-gcm96, aes256-gcm96, chacha20-poly1305, xchacha20-poly1305, ed25519, ecdsa-p256/384/521, rsa-2048/3072/4096, mldsa-44/65/87, hmac, hmac-sha256, hmac-sha512)")
 	createCmd.Flags().BoolVar(&createExportAllowed, "export-allowed", false, "Allow exporting key material")
 	createCmd.Flags().BoolVar(&createKeyRotationEnabled, "rotation-enabled", false, "Enable automatic key rotation")
 	createCmd.Flags().IntVar(&createRotationPeriodInDays, "rotation-period-days", 0, "Automatic rotation period in days")
@@ -101,9 +101,10 @@ func init() {
 	_ = createCmd.RegisterFlagCompletionFunc("region", completion.CompleteRegion)
 	_ = createCmd.RegisterFlagCompletionFunc("key-type", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return []string{
-			"aes128-gcm96", "aes256-gcm96", "chacha20-poly1305",
+			"aes128-gcm96", "aes256-gcm96", "chacha20-poly1305", "xchacha20-poly1305",
 			"ed25519", "ecdsa-p256", "ecdsa-p384", "ecdsa-p521",
 			"rsa-2048", "rsa-3072", "rsa-4096",
+			"mldsa-44", "mldsa-65", "mldsa-87",
 			"hmac", "hmac-sha256", "hmac-sha512",
 		}, cobra.ShellCompDirectiveNoFileComp
 	})
