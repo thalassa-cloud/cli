@@ -43,4 +43,5 @@ Manage virtual machine instances in the Thalassa Cloud Platform
 * [tcloud compute machines list](/docs/tcloud/compute/machines_list/)	 - Get a list of machines
 * [tcloud compute machines start](/docs/tcloud/compute/machines_start/)	 - Start a machine
 * [tcloud compute machines stop](/docs/tcloud/compute/machines_stop/)	 - Stop a machine
+* [tcloud compute machines update](/docs/tcloud/compute/machines_update/)	 - Update a virtual machine
 
