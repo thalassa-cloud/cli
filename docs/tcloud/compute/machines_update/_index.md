@@ -1,0 +1,66 @@
+---
+linkTitle: "tcloud compute machines update"
+title: "compute machines update"
+slug: tcloud_compute_machines_update
+url: /docs/tcloud/compute/machines_update/
+weight: 9987
+cascade:
+  type: docs
+---
+## tcloud compute machines update
+
+Update a virtual machine
+
+### Synopsis
+
+Change the instance type or the availability zone of a virtual machine.
+
+The instance type sets the number of vCPUs and the amount of memory. The availability zone selects the zone inside the region. The virtual machine can restart. Other settings stay the same.
+
+--with-reboot reboots the virtual machine after a new instance type is applied. --wait then waits until the reboot is complete.
+
+```
+tcloud compute machines update [machine] [flags]
+```
+
+### Examples
+
+```
+tcloud compute machines update vm-123 --instance-type g2i.medium
+tcloud compute machines update vm-123 --availability-zone nl-01b
+tcloud compute machines update vm-123 --instance-type g2i.medium --with-reboot --wait
+tcloud compute machines update vm-123 --instance-type g1i-large --availability-zone nl-01b --wait
+tcloud compute machines update vm-123 --availability-zone nl-01b --force
+```
+
+### Options
+
+```
+      --availability-zone string   Availability zone slug
+      --force                      Skip the confirmation
+  -h, --help                       help for update
+      --instance-type string       Instance type identity, slug, or name
+  -w, --wait                       Wait until the update is complete. With --with-reboot, wait until the reboot is complete
+      --wait-timeout duration      Maximum time to wait for the update or the reboot to complete (default 20m0s)
+      --with-reboot                Reboot the virtual machine after the instance type change
+```
+
+### Options inherited from parent commands
+
+```
+      --access-token string    Access Token authentication (overrides context)
+      --api string             API endpoint (overrides context)
+      --client-id string       OIDC client ID for OIDC authentication (overrides context)
+      --client-secret string   OIDC client secret for OIDC authentication (overrides context)
+  -c, --context string         Context name
+      --debug                  Debug mode
+      --ignore-dir-config      Ignore directory-local .thalassa defaults
+  -O, --organisation string    Organisation slug or identity (overrides context)
+  -P, --project string         Project identity (overrides context; slug is resolved to identity; use "root" for organisation scope)
+      --token string           Personal access token (overrides context)
+```
+
+### SEE ALSO
+
+* [tcloud compute machines](/docs/tcloud/compute/machines/)	 - Manage virtual machine instances
+
