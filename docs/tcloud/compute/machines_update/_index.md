@@ -15,9 +15,9 @@ Update a virtual machine
 
 Change the instance type or the availability zone of a virtual machine.
 
-The instance type sets the number of vCPUs and the amount of memory. The availability zone selects the zone inside the region. The virtual machine can restart. Other settings stay the same.
+The instance type sets the number of vCPUs and the amount of memory. The availability zone selects the zone inside the region. Other settings stay the same.
 
---with-reboot reboots the virtual machine after a new instance type is applied. --wait then waits until the reboot is complete.
+After an instance type change, the virtual machine reboots by default so the guest picks up the new size. The command waits until the reboot finishes and the machine is running again. Use --no-reboot to skip the reboot. --wait waits until the update finishes when no reboot runs.
 
 ```
 tcloud compute machines update [machine] [flags]
@@ -28,8 +28,9 @@ tcloud compute machines update [machine] [flags]
 ```
 tcloud compute machines update vm-123 --instance-type g2i.medium
 tcloud compute machines update vm-123 --availability-zone nl-01b
-tcloud compute machines update vm-123 --instance-type g2i.medium --with-reboot --wait
-tcloud compute machines update vm-123 --instance-type g1i-large --availability-zone nl-01b --wait
+tcloud compute machines update vm-123 --instance-type g2i.medium --no-reboot --wait
+tcloud compute machines update vm-123 --instance-type g1i-large --availability-zone nl-01b
+tcloud compute machines update vm-123 --availability-zone nl-01b --wait
 tcloud compute machines update vm-123 --availability-zone nl-01b --force
 ```
 
@@ -40,9 +41,9 @@ tcloud compute machines update vm-123 --availability-zone nl-01b --force
       --force                      Skip the confirmation
   -h, --help                       help for update
       --instance-type string       Instance type identity, slug, or name
-  -w, --wait                       Wait until the update is complete. With --with-reboot, wait until the reboot is complete
+      --no-reboot                  Do not reboot after the instance type change
+  -w, --wait                       Wait until the update is complete when no reboot runs. Reboots always wait until the machine is running again
       --wait-timeout duration      Maximum time to wait for the update or the reboot to complete (default 20m0s)
-      --with-reboot                Reboot the virtual machine after the instance type change
 ```
 
 ### Options inherited from parent commands
@@ -63,4 +64,3 @@ tcloud compute machines update vm-123 --availability-zone nl-01b --force
 ### SEE ALSO
 
 * [tcloud compute machines](/docs/tcloud/compute/machines/)	 - Manage virtual machine instances
-

@@ -396,30 +396,52 @@ func stringPtr(value string) *string {
 
 func TestValidateMachineUpdateFlags(t *testing.T) {
 	tests := []struct {
-		name       string
-		input      machineUpdateInput
-		withReboot bool
-		wantErr    string
+		name              string
+		input             machineUpdateInput
+		withRebootChanged bool
+		withReboot        bool
+		noReboot          bool
+		wantErr           string
 	}{
 		{
-			name:       "reboot requires an instance type",
-			withReboot: true,
-			wantErr:    "--with-reboot requires --instance-type",
+			name:              "deprecated reboot requires an instance type",
+			withRebootChanged: true,
+			withReboot:        true,
+			wantErr:           "--with-reboot requires --instance-type",
 		},
 		{
-			name:       "reboot with an instance type",
-			input:      machineUpdateInput{InstanceTypeSet: true, InstanceType: "g2i.medium"},
-			withReboot: true,
+			name:              "deprecated reboot with an instance type",
+			input:             machineUpdateInput{InstanceTypeSet: true, InstanceType: "g2i.medium"},
+			withRebootChanged: true,
+			withReboot:        true,
 		},
 		{
-			name:  "availability zone without reboot",
+			name:     "no reboot requires an instance type",
+			noReboot: true,
+			wantErr:  "--no-reboot requires --instance-type",
+		},
+		{
+			name:              "reboot flags conflict",
+			input:             machineUpdateInput{InstanceTypeSet: true, InstanceType: "g2i.medium"},
+			withRebootChanged: true,
+			withReboot:        true,
+			noReboot:          true,
+			wantErr:           "--with-reboot and --no-reboot cannot be used together",
+		},
+		{
+			name:     "no reboot with an instance type",
+			input:    machineUpdateInput{InstanceTypeSet: true, InstanceType: "g2i.medium"},
+			noReboot: true,
+		},
+		{
+			name:  "availability zone without reboot flags",
 			input: machineUpdateInput{AvailabilityZoneSet: true, AvailabilityZone: "nl-01b"},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateMachineUpdateFlags(tt.input, tt.withReboot)
+			err := validateMachineUpdateFlags(tt.input, tt.withRebootChanged, tt.withReboot, tt.noReboot)
 			if tt.wantErr != "" {
 				require.EqualError(t, err, tt.wantErr)
 				return
@@ -434,20 +456,63 @@ func TestRebootAfterInstanceTypeChange(t *testing.T) {
 	zone := "nl-01b"
 
 	tests := []struct {
-		name       string
-		withReboot bool
-		plan       machineUpdatePlan
-		want       bool
+		name     string
+		noReboot bool
+		plan     machineUpdatePlan
+		want     bool
 	}{
-		{name: "new instance type", withReboot: true, plan: machineUpdatePlan{MachineType: &machineType}, want: true},
-		{name: "instance type and zone", withReboot: true, plan: machineUpdatePlan{MachineType: &machineType, AvailabilityZone: &zone}, want: true},
-		{name: "zone only", withReboot: true, plan: machineUpdatePlan{AvailabilityZone: &zone}, want: false},
-		{name: "reboot not requested", plan: machineUpdatePlan{MachineType: &machineType}, want: false},
+		{name: "new instance type", plan: machineUpdatePlan{MachineType: &machineType}, want: true},
+		{name: "instance type and zone", plan: machineUpdatePlan{MachineType: &machineType, AvailabilityZone: &zone}, want: true},
+		{name: "zone only", plan: machineUpdatePlan{AvailabilityZone: &zone}, want: false},
+		{name: "no reboot", noReboot: true, plan: machineUpdatePlan{MachineType: &machineType}, want: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, rebootAfterInstanceTypeChange(tt.withReboot, tt.plan))
+			assert.Equal(t, tt.want, rebootAfterInstanceTypeChange(tt.noReboot, tt.plan))
+		})
+	}
+}
+
+func TestMachineUpdateSummaryRebootMessage(t *testing.T) {
+	machineType := iaas.MachineType{Name: "pgp-2xlarge"}
+	current := &iaas.Machine{
+		Name:        "worker-1",
+		Identity:    "vm-123",
+		MachineType: &iaas.MachineType{Name: "pgp-xlarge"},
+	}
+
+	withReboot := machineUpdateSummary(current, machineUpdatePlan{MachineType: &machineType}, true)
+	assert.Contains(t, withReboot, "The virtual machine will reboot after the instance type change.")
+
+	withoutReboot := machineUpdateSummary(current, machineUpdatePlan{MachineType: &machineType}, false)
+	assert.Contains(t, withoutReboot, "The virtual machine will not reboot.")
+
+	zoneOnly := machineUpdateSummary(current, machineUpdatePlan{AvailabilityZone: stringPtr("nl-01b")}, false)
+	assert.NotContains(t, zoneOnly, "reboot")
+}
+
+func TestMachineRestartProgress(t *testing.T) {
+	tests := []struct {
+		name        string
+		leftRunning bool
+		status      string
+		wantLeft    bool
+		wantSettled bool
+	}{
+		{name: "still running before reboot observed", leftRunning: false, status: "Running", wantLeft: false, wantSettled: false},
+		{name: "stopping", leftRunning: false, status: "stopping", wantLeft: true, wantSettled: false},
+		{name: "stopped", leftRunning: false, status: "stopped", wantLeft: true, wantSettled: false},
+		{name: "starting", leftRunning: true, status: "starting", wantLeft: true, wantSettled: false},
+		{name: "running after leaving", leftRunning: true, status: "running", wantLeft: true, wantSettled: true},
+		{name: "running after Stopping", leftRunning: true, status: "Running", wantLeft: true, wantSettled: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotLeft, gotSettled := machineRestartProgress(tt.leftRunning, tt.status)
+			assert.Equal(t, tt.wantLeft, gotLeft)
+			assert.Equal(t, tt.wantSettled, gotSettled)
 		})
 	}
 }

@@ -24,6 +24,7 @@ var (
 	updateMachineWaitTimeout time.Duration
 	updateMachineForce       bool
 	updateWithReboot         bool
+	updateNoReboot           bool
 )
 
 var updateCmd = &cobra.Command{
@@ -31,13 +32,16 @@ var updateCmd = &cobra.Command{
 	Short: "Update a virtual machine",
 	Long: `Change the instance type or the availability zone of a virtual machine.
 
-The instance type sets the number of vCPUs and the amount of memory. The availability zone selects the zone inside the region. The virtual machine can restart. Other settings stay the same.
+The instance type sets the number of vCPUs and the amount of memory. The availability zone selects the zone inside the region. Other settings stay the same.
 
---with-reboot reboots the virtual machine after a new instance type is applied. --wait then waits until the reboot is complete.`,
+After an instance type change, the virtual machine reboots by default so the guest picks up the new size.
+The command waits until the reboot finishes and the machine is running again.
+Use --no-reboot to skip the reboot. --wait waits until the update finishes when no reboot runs.`,
 	Example: `tcloud compute machines update vm-123 --instance-type g2i.medium
 tcloud compute machines update vm-123 --availability-zone nl-01b
-tcloud compute machines update vm-123 --instance-type g2i.medium --with-reboot --wait
-tcloud compute machines update vm-123 --instance-type g1i-large --availability-zone nl-01b --wait
+tcloud compute machines update vm-123 --instance-type g2i.medium --no-reboot --wait
+tcloud compute machines update vm-123 --instance-type g1i-large --availability-zone nl-01b
+tcloud compute machines update vm-123 --availability-zone nl-01b --wait
 tcloud compute machines update vm-123 --availability-zone nl-01b --force`,
 	Aliases:           []string{"resize", "set-type"},
 	Args:              cobra.MaximumNArgs(1),
@@ -49,7 +53,7 @@ tcloud compute machines update vm-123 --availability-zone nl-01b --force`,
 			AvailabilityZoneSet: cmd.Flags().Changed("availability-zone"),
 			AvailabilityZone:    updateAvailabilityZone,
 		}
-		if err := validateMachineUpdateFlags(input, updateWithReboot); err != nil {
+		if err := validateMachineUpdateFlags(input, cmd.Flags().Changed("with-reboot"), updateWithReboot, updateNoReboot); err != nil {
 			return err
 		}
 
@@ -88,7 +92,8 @@ tcloud compute machines update vm-123 --availability-zone nl-01b --force`,
 			return nil
 		}
 
-		proceed, err := shared.PromptDestructiveUnlessForce(updateMachineForce, machineUpdateSummary(machine, plan, rebootAfterInstanceTypeChange(updateWithReboot, plan)))
+		reboot := rebootAfterInstanceTypeChange(updateNoReboot, plan)
+		proceed, err := shared.PromptDestructiveUnlessForce(updateMachineForce, machineUpdateSummary(machine, plan, reboot))
 		if err != nil {
 			return err
 		}
@@ -112,7 +117,7 @@ tcloud compute machines update vm-123 --availability-zone nl-01b --force`,
 
 		updated, err = completeMachineUpdate(cmd.Context(), iaasClient, machine.Identity, plan, updated, machineUpdateFollowUp{
 			Wait:        updateMachineWait,
-			WithReboot:  updateWithReboot,
+			Reboot:      reboot,
 			WaitTimeout: updateMachineWaitTimeout,
 		})
 		if err != nil {
@@ -129,10 +134,12 @@ func init() {
 
 	updateCmd.Flags().StringVar(&updateInstanceType, "instance-type", "", "Instance type identity, slug, or name")
 	updateCmd.Flags().StringVar(&updateAvailabilityZone, "availability-zone", "", "Availability zone slug")
-	updateCmd.Flags().BoolVarP(&updateMachineWait, "wait", "w", false, "Wait until the update is complete. With --with-reboot, wait until the reboot is complete")
+	updateCmd.Flags().BoolVarP(&updateMachineWait, "wait", "w", false, "Wait until the update is complete when no reboot runs. Reboots always wait until the machine is running again")
 	updateCmd.Flags().DurationVar(&updateMachineWaitTimeout, "wait-timeout", 20*time.Minute, "Maximum time to wait for the update or the reboot to complete")
 	updateCmd.Flags().BoolVar(&updateMachineForce, "force", false, "Skip the confirmation")
-	updateCmd.Flags().BoolVar(&updateWithReboot, "with-reboot", false, "Reboot the virtual machine after the instance type change")
+	updateCmd.Flags().BoolVar(&updateNoReboot, "no-reboot", false, "Do not reboot after the instance type change")
+	updateCmd.Flags().BoolVar(&updateWithReboot, "with-reboot", false, "Deprecated: reboot is the default after an instance type change")
+	_ = updateCmd.Flags().MarkDeprecated("with-reboot", "reboot is the default after an instance type change; use --no-reboot to skip it")
 
 	_ = updateCmd.RegisterFlagCompletionFunc("instance-type", completion.CompleteMachineType)
 }
@@ -235,20 +242,26 @@ func describeUnchangedUpdate(current *iaas.Machine, input machineUpdateInput) st
 	}
 }
 
-func validateMachineUpdateFlags(input machineUpdateInput, withReboot bool) error {
-	if withReboot && !input.InstanceTypeSet {
+func validateMachineUpdateFlags(input machineUpdateInput, withRebootChanged, withReboot, noReboot bool) error {
+	if withRebootChanged && withReboot && noReboot {
+		return fmt.Errorf("--with-reboot and --no-reboot cannot be used together")
+	}
+	if withRebootChanged && withReboot && !input.InstanceTypeSet {
 		return fmt.Errorf("--with-reboot requires --instance-type")
+	}
+	if noReboot && !input.InstanceTypeSet {
+		return fmt.Errorf("--no-reboot requires --instance-type")
 	}
 	return nil
 }
 
-func rebootAfterInstanceTypeChange(withReboot bool, plan machineUpdatePlan) bool {
-	return withReboot && plan.MachineType != nil
+func rebootAfterInstanceTypeChange(noReboot bool, plan machineUpdatePlan) bool {
+	return plan.MachineType != nil && !noReboot
 }
 
 type machineUpdateFollowUp struct {
 	Wait        bool
-	WithReboot  bool
+	Reboot      bool
 	WaitTimeout time.Duration
 }
 
@@ -260,15 +273,14 @@ func completeMachineUpdate(ctx context.Context, client *iaas.Client, identity st
 		return nil, fmt.Errorf("machine is required")
 	}
 
-	reboot := rebootAfterInstanceTypeChange(follow.WithReboot, plan)
-	if follow.Wait || reboot {
+	if follow.Wait || follow.Reboot {
 		waited, err := waitForUpdateToFinish(ctx, client, identity, plan, follow.WaitTimeout)
 		if err != nil {
 			return nil, err
 		}
 		updated = waited
 	}
-	if !reboot {
+	if !follow.Reboot {
 		return updated, nil
 	}
 
@@ -276,9 +288,6 @@ func completeMachineUpdate(ctx context.Context, client *iaas.Client, identity st
 		return nil, fmt.Errorf("failed to restart machine: %w", err)
 	}
 	fmt.Println("Machine is restarting...")
-	if !follow.Wait {
-		return updated, nil
-	}
 
 	restarted, err := waitForRebootToFinish(ctx, client, identity, follow.WaitTimeout)
 	if err != nil {
@@ -310,7 +319,8 @@ func waitForRebootToFinish(ctx context.Context, client *iaas.Client, identity st
 	}
 	defer cancel()
 
-	updated, err := waitForMachineRunning(waitCtx, client, identity)
+	fmt.Println("Waiting for the machine reboot to finish...")
+	updated, err := waitForMachineRestart(waitCtx, client, identity)
 	if err != nil {
 		return nil, err
 	}
@@ -333,10 +343,12 @@ func machineUpdateSummary(current *iaas.Machine, plan machineUpdatePlan, reboot 
 	if plan.AvailabilityZone != nil {
 		fmt.Fprintf(&summary, "Availability zone: %s to %s.\n", availabilityZoneLabel(currentAvailabilityZone(current)), *plan.AvailabilityZone)
 	}
-	if reboot {
-		fmt.Fprintf(&summary, "The virtual machine will reboot after the instance type change.\n")
-	} else {
-		fmt.Fprintf(&summary, "The virtual machine can restart.\n")
+	if plan.MachineType != nil {
+		if reboot {
+			fmt.Fprintf(&summary, "The virtual machine will reboot after the instance type change.\n")
+		} else {
+			fmt.Fprintf(&summary, "The virtual machine will not reboot.\n")
+		}
 	}
 	return summary.String()
 }
@@ -618,10 +630,27 @@ func waitForMachineUpdate(ctx context.Context, client *iaas.Client, identity str
 	}
 }
 
-func waitForMachineRunning(ctx context.Context, client *iaas.Client, identity string) (*iaas.Machine, error) {
+func machineStatusIsRunning(status string) bool {
+	return strings.EqualFold(strings.TrimSpace(status), string(iaas.MachineStateRunning))
+}
+
+// machineRestartProgress tracks reboot completion. The machine must leave running
+// (stopping, stopped, starting, or another non-running status) before running again.
+func machineRestartProgress(leftRunning bool, status string) (bool, bool) {
+	if !machineStatusIsRunning(status) {
+		return true, false
+	}
+	if leftRunning {
+		return true, true
+	}
+	return false, false
+}
+
+func waitForMachineRestart(ctx context.Context, client *iaas.Client, identity string) (*iaas.Machine, error) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 
+	leftRunning := false
 	lastStatus := ""
 	for {
 		machine, err := client.GetMachine(ctx, identity)
@@ -635,7 +664,9 @@ func waitForMachineRunning(ctx context.Context, client *iaas.Client, identity st
 		if err := machineUpdateFailed(machine); err != nil {
 			return nil, err
 		}
-		if strings.EqualFold(strings.TrimSpace(machine.Status.Status), string(iaas.MachineStateRunning)) {
+		nextLeftRunning, settled := machineRestartProgress(leftRunning, machine.Status.Status)
+		leftRunning = nextLeftRunning
+		if settled {
 			return machine, nil
 		}
 		select {
