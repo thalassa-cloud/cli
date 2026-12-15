@@ -77,16 +77,46 @@ var KubernetesConnectCmd = &cobra.Command{
 		if err := os.Setenv("KUBECONFIG", path); err != nil {
 			return fmt.Errorf("set KUBECONFIG: %w", err)
 		}
-		defer func() { _ = os.Unsetenv("KUBECONFIG") }()
 
 		if err := os.Setenv("TCLOUD_CLUSTER_IDENTITY", cluster.Identity); err != nil {
 			return fmt.Errorf("set TCLOUD_CLUSTER_IDENTITY: %w", err)
+		}
+		if err := os.Setenv("TCLOUD_CLUSTER_ID", cluster.Identity); err != nil {
+			return fmt.Errorf("set TCLOUD_CLUSTER_ID: %w", err)
 		}
 		if err := os.Setenv("TCLOUD_CLUSTER_NAME", cluster.Name); err != nil {
 			return fmt.Errorf("set TCLOUD_CLUSTER_NAME: %w", err)
 		}
 		if err := os.Setenv("TCLOUD_CLUSTER_SLUG", cluster.Slug); err != nil {
 			return fmt.Errorf("set TCLOUD_CLUSTER_SLUG: %w", err)
+		}
+		region := cluster.Region
+		if region != nil && region.Slug != "" {
+			if err := os.Setenv("TCLOUD_CLUSTER_REGION", region.Slug); err != nil {
+				return fmt.Errorf("set TCLOUD_CLUSTER_REGION: %w", err)
+			}
+		}
+
+		organisation := contextstate.Organisation()
+		if cluster.Organisation != nil && cluster.Organisation.Identity != "" {
+			organisation = cluster.Organisation.Identity
+		}
+		if organisation != "" {
+			if err := os.Setenv("TCLOUD_ORG", organisation); err != nil {
+				return fmt.Errorf("set TCLOUD_ORG: %w", err)
+			}
+			if err := os.Setenv(contextstate.ThalassaOrganisationIDEnvVar, organisation); err != nil {
+				return fmt.Errorf("set %s: %w", contextstate.ThalassaOrganisationIDEnvVar, err)
+			}
+		}
+		project := contextstate.Project()
+		if project != "" {
+			if err := os.Setenv("TCLOUD_PROJECT_ID", project); err != nil {
+				return fmt.Errorf("set TCLOUD_PROJECT_ID: %w", err)
+			}
+			if err := os.Setenv(contextstate.ThalassaProjectIDEnvVar, project); err != nil {
+				return fmt.Errorf("set %s: %w", contextstate.ThalassaProjectIDEnvVar, err)
+			}
 		}
 
 		fmt.Println("Connecting..")
