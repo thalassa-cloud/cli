@@ -170,3 +170,73 @@ func TestConfigManagerFixPermissions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
+
+func TestConfigManagerRealmRoundTrip(t *testing.T) {
+	tests := []struct {
+		name      string
+		yaml      string
+		wantRealm string
+	}{
+		{
+			name: "loads and saves api.realm",
+			yaml: `configVersion: v1
+current-context: default
+contexts:
+  - name: default
+    context:
+      api: api.example.com
+      user: default
+servers:
+  - name: api.example.com
+    api:
+      server: https://api.example.com
+      realm: https://login.example.com/realms/example
+users:
+  - name: default
+    user: {}
+`,
+			wantRealm: "https://login.example.com/realms/example",
+		},
+		{
+			name: "configs without realm remain valid",
+			yaml: `configVersion: v1
+current-context: default
+contexts:
+  - name: default
+    context:
+      api: api.thalassa.cloud
+      user: default
+servers:
+  - name: api.thalassa.cloud
+    api:
+      server: https://api.thalassa.cloud
+users:
+  - name: default
+    user: {}
+`,
+			wantRealm: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), ".tcloud")
+			require.NoError(t, os.WriteFile(path, []byte(tt.yaml), 0o600))
+
+			manager := contextstate.NewConfigFileContextManager(path)
+			require.NoError(t, manager.Load())
+
+			ctx, err := manager.Get()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantRealm, ctx.Servers.API.Realm)
+
+			require.NoError(t, manager.Save())
+
+			reloaded := contextstate.NewConfigFileContextManager(path)
+			require.NoError(t, reloaded.Load())
+			got, err := reloaded.Get()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantRealm, got.Servers.API.Realm)
+		})
+	}
+}

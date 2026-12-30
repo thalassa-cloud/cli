@@ -84,7 +84,7 @@ func TestEnsureFreshAccessTokenRefreshFailure(t *testing.T) {
 			setupBrowserContext(t, !tt.skipExpiredToken)
 
 			refreshCalls := 0
-			refreshAccessTokenFn = func(ctx context.Context, refreshToken string) (browseroidc.TokenPair, error) {
+			refreshAccessTokenFn = func(ctx context.Context, refreshToken, realmURL string) (browseroidc.TokenPair, error) {
 				refreshCalls++
 				if tt.setupRefreshErr {
 					return browseroidc.TokenPair{}, errors.New("invalid_grant")
@@ -152,7 +152,7 @@ func TestEnsureFreshAccessTokenWithoutRefreshToken(t *testing.T) {
 	require.NoError(t, globalConfigManager.Set("default"))
 
 	refreshCalled := false
-	refreshAccessTokenFn = func(ctx context.Context, refreshToken string) (browseroidc.TokenPair, error) {
+	refreshAccessTokenFn = func(ctx context.Context, refreshToken, realmURL string) (browseroidc.TokenPair, error) {
 		refreshCalled = true
 		return browseroidc.TokenPair{}, errors.New("should not be called")
 	}
@@ -166,7 +166,7 @@ func TestEnsureFreshAccessTokenSkipsRepeatedReloginPrompt(t *testing.T) {
 	resetOIDCBrowserTestHooks(t)
 	setupBrowserContext(t, true)
 
-	refreshAccessTokenFn = func(ctx context.Context, refreshToken string) (browseroidc.TokenPair, error) {
+	refreshAccessTokenFn = func(ctx context.Context, refreshToken, realmURL string) (browseroidc.TokenPair, error) {
 		return browseroidc.TokenPair{}, errors.New("invalid_grant")
 	}
 	isInteractiveAuthFn = func() bool { return true }
@@ -212,7 +212,7 @@ func setupBrowserContext(t *testing.T, expired bool) {
 			Name: "default",
 			User: User{},
 		},
-		Servers: Servers{Name: "api", API: API{Server: "https://api.example.com"}},
+		Servers: Servers{Name: "api", API: API{Server: "https://api.example.com", Realm: "https://login.example.com/realms/test"}},
 	}))
 	require.NoError(t, globalConfigManager.Set("default"))
 

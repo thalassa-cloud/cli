@@ -12,7 +12,7 @@ func Login(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
-	context.Users.User.Token = token
+	storePersonalAccessToken(&context.Users.User, token)
 	ApplyPreferredCredentialStoreForNewLogin(&context.Users)
 	if err := CombineConfigContext(context); err != nil {
 		return err
@@ -31,10 +31,9 @@ func LoginWithAPIEndpointOidc(ctx context.Context, clientID, clientSecret, apiEn
 		return fmt.Errorf("invalid api endpoint: %w", err)
 	}
 
+	context.Users.User.SetBrowserTokens("", "", time.Time{})
 	context.Users.User.ClientID = clientID
 	context.Users.User.ClientSecret = clientSecret
-	context.Users.User.Token = ""
-	context.Users.User.AccessToken = ""
 
 	context.Servers.API.Server = u.String()
 	ApplyPreferredCredentialStoreForNewLogin(&context.Users)
@@ -55,10 +54,7 @@ func LoginWithAccessToken(ctx context.Context, accessToken, apiEndpoint string) 
 		return fmt.Errorf("invalid api endpoint: %w", err)
 	}
 
-	context.Users.User.AccessToken = accessToken
-	context.Users.User.Token = ""
-	context.Users.User.ClientID = ""
-	context.Users.User.ClientSecret = ""
+	context.Users.User.SetBrowserTokens(accessToken, "", time.Time{})
 	context.Servers.API.Server = u.String()
 	ApplyPreferredCredentialStoreForNewLogin(&context.Users)
 	if err := CombineConfigContext(context); err != nil {
@@ -78,10 +74,7 @@ func LoginWithAPIEndpoint(ctx context.Context, token, apiEndpoint string) error 
 		return fmt.Errorf("invalid api endpoint: %w", err)
 	}
 
-	context.Users.User.Token = token
-	context.Users.User.ClientID = ""
-	context.Users.User.ClientSecret = ""
-	context.Users.User.AccessToken = ""
+	storePersonalAccessToken(&context.Users.User, token)
 
 	context.Servers.API.Server = u.String()
 	ApplyPreferredCredentialStoreForNewLogin(&context.Users)
@@ -89,6 +82,12 @@ func LoginWithAPIEndpoint(ctx context.Context, token, apiEndpoint string) error 
 		return err
 	}
 	return Save()
+}
+
+// storePersonalAccessToken saves a PAT and clears any browser or OIDC session.
+func storePersonalAccessToken(user *User, token string) {
+	user.SetBrowserTokens("", "", time.Time{})
+	user.Token = token
 }
 
 func Clear() error {

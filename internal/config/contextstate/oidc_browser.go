@@ -33,12 +33,17 @@ func LoginWithBrowserOIDC(ctx context.Context, apiEndpoint, contextName string) 
 		return err
 	}
 
-	fmt.Println("Opening browser to log in with Keycloak...")
-	tokens, err := browseroidc.BrowserLogin(ctx, browseroidc.BrowserLoginOptions{})
+	realm, err := resolveOIDCRealm(apiEndpoint)
 	if err != nil {
 		return err
 	}
-	if err := loginWithBrowserTokens(tokens, apiEndpoint); err != nil {
+
+	fmt.Println("Opening browser to log in with Keycloak...")
+	tokens, err := browseroidc.BrowserLogin(ctx, browseroidc.BrowserLoginOptions{RealmURL: realm})
+	if err != nil {
+		return err
+	}
+	if err := loginWithBrowserTokens(tokens, apiEndpoint, realm); err != nil {
 		return err
 	}
 	fmt.Println("Logged in successfully.")
@@ -73,7 +78,7 @@ func EnsureLoginContext(name, apiEndpoint string) error {
 	return Set(name)
 }
 
-func loginWithBrowserTokens(tokens browseroidc.TokenPair, apiEndpoint string) error {
+func loginWithBrowserTokens(tokens browseroidc.TokenPair, apiEndpoint, realm string) error {
 	currentContext, err := GetContextConfiguration()
 	if err != nil {
 		return err
@@ -86,6 +91,7 @@ func loginWithBrowserTokens(tokens browseroidc.TokenPair, apiEndpoint string) er
 
 	currentContext.Users.User.SetBrowserTokens(tokens.AccessToken, tokens.RefreshToken, tokens.Expiry)
 	currentContext.Servers.API.Server = u.String()
+	currentContext.Servers.API.Realm = realm
 	ApplyPreferredCredentialStoreForNewLogin(&currentContext.Users)
 	if err := CombineConfigContext(currentContext); err != nil {
 		return err
@@ -105,11 +111,19 @@ func EnsureFreshAccessToken(ctx context.Context) error {
 	if user.RefreshToken() == "" {
 		return nil
 	}
+	if user.Token != "" && user.AccessToken == "" {
+		return nil
+	}
 	if !user.AccessTokenExpired(time.Now(), accessTokenRefreshSkew) {
 		return nil
 	}
 
-	tokens, err := refreshAccessTokenFn(ctx, user.RefreshToken())
+	realm, err := resolveOIDCRealm(Server())
+	if err != nil {
+		return err
+	}
+
+	tokens, err := refreshAccessTokenFn(ctx, user.RefreshToken(), realm)
 	if err != nil {
 		return handleExpiredBrowserSession(ctx)
 	}
@@ -119,6 +133,10 @@ func EnsureFreshAccessToken(ctx context.Context) error {
 		return err
 	}
 	return Save()
+}
+
+func resolveOIDCRealm(apiEndpoint string) (string, error) {
+	return browseroidc.ResolveRealmURL(apiEndpoint, Realm())
 }
 
 func handleExpiredBrowserSession(ctx context.Context) error {
