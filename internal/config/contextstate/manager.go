@@ -232,13 +232,23 @@ func Server() string {
 }
 
 func AccessToken() string {
+	if token := ExplicitAccessToken(); token != "" {
+		return token
+	}
+	return StoredAccessToken()
+}
+
+// ExplicitAccessToken returns --access-token or THALASSA_ACCESS_TOKEN.
+// A stored context access token is not an explicit override.
+func ExplicitAccessToken() string {
 	if AccessTokenFlag != "" {
 		return AccessTokenFlag
 	}
-	if accessToken := os.Getenv(ThalassaAccessTokenEnvVar); accessToken != "" {
-		return accessToken
-	}
+	return os.Getenv(ThalassaAccessTokenEnvVar)
+}
 
+// StoredAccessToken returns the browser access token from the active context.
+func StoredAccessToken() string {
 	currentcontext, err := getEffectiveContext()
 	if err != nil {
 		return ""
@@ -247,18 +257,37 @@ func AccessToken() string {
 }
 
 func PersonalAccessToken() string {
+	if token := ExplicitPersonalAccessToken(); token != "" {
+		return token
+	}
+	return StoredPersonalAccessToken()
+}
+
+// ExplicitPersonalAccessToken returns --token or THALASSA_PERSONAL_ACCESS_TOKEN.
+// A stored context PAT is not an explicit override.
+func ExplicitPersonalAccessToken() string {
 	if PersonalAccessTokenFlag != "" {
 		return PersonalAccessTokenFlag
 	}
-	if personalAccessToken := os.Getenv(ThalassaPersonalAccessTokenEnvVar); personalAccessToken != "" {
-		return personalAccessToken
-	}
+	return os.Getenv(ThalassaPersonalAccessTokenEnvVar)
+}
+
+// StoredPersonalAccessToken returns the PAT from the active context.
+func StoredPersonalAccessToken() string {
 	currentcontext, err := getEffectiveContext()
 	if err != nil {
 		return ""
 	}
-
 	return currentcontext.Users.User.Token
+}
+
+// Realm returns the OIDC realm URL stored on the active context server.
+func Realm() string {
+	currentcontext, err := getEffectiveContext()
+	if err != nil {
+		return ""
+	}
+	return currentcontext.Servers.API.Realm
 }
 
 func ClientIdOrFlag() string {

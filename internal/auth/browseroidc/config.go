@@ -9,9 +9,9 @@ import (
 )
 
 const (
-	DefaultRealmURL = "https://login.thalassa.cloud/realms/thalassa-cloud"
-	ClientID        = "tcloud"
-
+	DefaultRealmURL         = "https://login.thalassa.cloud/realms/thalassa-cloud"
+	ProductionAPIURL        = "https://api.thalassa.cloud"
+	ClientID                = "tcloud"
 	ThalassaOIDCRealmEnvVar = "THALASSA_OIDC_REALM"
 
 	defaultCallbackHost = "127.0.0.1"
@@ -22,17 +22,32 @@ const (
 // Register each redirect URI in the OIDC client configuration.
 var CallbackPorts = []string{"8765", "8766", "8767", "8768", "8769", "8770"}
 
-func validatedRealmURL() (string, error) {
-	realm := strings.TrimSpace(os.Getenv(ThalassaOIDCRealmEnvVar))
-	if realm == "" {
+// ResolveRealmURL selects the OIDC realm for browser login and token refresh.
+// Priority: THALASSA_OIDC_REALM, context realm, then the production default
+// only when the API endpoint is the production API.
+func ResolveRealmURL(apiEndpoint, contextRealm string) (string, error) {
+	if realm := strings.TrimSpace(os.Getenv(ThalassaOIDCRealmEnvVar)); realm != "" {
+		return normalizeAndValidateRealmURL(realm)
+	}
+	if realm := strings.TrimSpace(contextRealm); realm != "" {
+		return normalizeAndValidateRealmURL(realm)
+	}
+	if isProductionAPI(apiEndpoint) {
 		return DefaultRealmURL, nil
 	}
+	return "", fmt.Errorf("OIDC realm is not configured for API %s; set THALASSA_OIDC_REALM or the context realm", strings.TrimSpace(apiEndpoint))
+}
 
-	realm = strings.TrimRight(realm, "/")
+func normalizeAndValidateRealmURL(realm string) (string, error) {
+	realm = strings.TrimRight(strings.TrimSpace(realm), "/")
 	if err := validateRealmURL(realm); err != nil {
 		return "", err
 	}
 	return realm, nil
+}
+
+func isProductionAPI(apiEndpoint string) bool {
+	return strings.TrimRight(strings.TrimSpace(apiEndpoint), "/") == ProductionAPIURL
 }
 
 func validateRealmURL(raw string) error {
@@ -68,20 +83,12 @@ func isLoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func authURL() (string, error) {
-	realm, err := validatedRealmURL()
-	if err != nil {
-		return "", err
-	}
-	return realm + "/protocol/openid-connect/auth", nil
+func authURL(realm string) string {
+	return realm + "/protocol/openid-connect/auth"
 }
 
-func tokenURL() (string, error) {
-	realm, err := validatedRealmURL()
-	if err != nil {
-		return "", err
-	}
-	return realm + "/protocol/openid-connect/token", nil
+func tokenURL(realm string) string {
+	return realm + "/protocol/openid-connect/token"
 }
 
 func DefaultRedirectURL() string {

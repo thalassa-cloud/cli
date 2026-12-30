@@ -34,8 +34,10 @@ func GetThalassaClient() (thalassa.Client, error) {
 }
 
 func GetThalassaClientWithScope(scope Scope) (thalassa.Client, error) {
-	if err := contextstate.EnsureFreshAccessToken(context.Background()); err != nil {
-		return nil, err
+	if !explicitCredentialOverride() {
+		if err := contextstate.EnsureFreshAccessToken(context.Background()); err != nil {
+			return nil, err
+		}
 	}
 
 	endpoint := contextstate.Server()
@@ -61,17 +63,18 @@ func GetThalassaClientWithScope(scope Scope) (thalassa.Client, error) {
 		fmt.Println("Options:", opts)
 	}
 
-	token := contextstate.PersonalAccessToken()
-	clientID := contextstate.ClientIdOrFlag()
-	clientSecret := contextstate.ClientSecretOrFlag()
-	accessToken := contextstate.AccessToken()
-	if accessToken != "" {
+	auth, err := selectAuth()
+	if err != nil {
+		return nil, err
+	}
+	switch auth.method {
+	case authAccessToken:
 		opts = append(opts, client.WithMiddleware(refreshAccessToken))
-	} else if clientID != "" && clientSecret != "" {
-		opts = append(opts, client.WithAuthOIDC(clientID, clientSecret, fmt.Sprintf("%s/oidc/token", endpoint)))
-	} else if token != "" {
-		opts = append(opts, client.WithAuthPersonalToken(token))
-	} else {
+	case authOIDC:
+		opts = append(opts, client.WithAuthOIDC(auth.clientID, auth.clientSecret, fmt.Sprintf("%s/oidc/token", endpoint)))
+	case authPersonalAccessToken:
+		opts = append(opts, client.WithAuthPersonalToken(auth.personalAccessToken))
+	default:
 		return nil, errors.New("no authentication method provided")
 	}
 
@@ -102,8 +105,10 @@ func refreshAccessToken(_ *resty.Client, req *resty.Request) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if err := contextstate.EnsureFreshAccessToken(ctx); err != nil {
-		return err
+	if !explicitCredentialOverride() {
+		if err := contextstate.EnsureFreshAccessToken(ctx); err != nil {
+			return err
+		}
 	}
 	accessToken := contextstate.AccessToken()
 	if accessToken == "" {

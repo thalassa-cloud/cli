@@ -46,6 +46,7 @@ type Servers struct {
 
 type API struct {
 	Server string `yaml:"server"`
+	Realm  string `yaml:"realm,omitempty"`
 }
 
 type Users struct {

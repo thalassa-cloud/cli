@@ -34,6 +34,7 @@ type TokenPair struct {
 // BrowserLoginOptions configures an interactive browser login.
 type BrowserLoginOptions struct {
 	RedirectURL string
+	RealmURL    string
 	OpenURL     func(string) error
 	Timeout     time.Duration
 }
@@ -78,18 +79,14 @@ func BrowserLogin(ctx context.Context, opts BrowserLoginOptions) (TokenPair, err
 	}
 	verifier := oauth2.GenerateVerifier()
 
-	authEndpoint, err := authURL()
-	if err != nil {
-		return TokenPair{}, err
-	}
-	tokenEndpoint, err := tokenURL()
+	realm, err := resolveBrowserLoginRealm(opts.RealmURL)
 	if err != nil {
 		return TokenPair{}, err
 	}
 
 	conf := oauth2.Config{
 		ClientID:    ClientID,
-		Endpoint:    oauth2.Endpoint{AuthURL: authEndpoint, TokenURL: tokenEndpoint},
+		Endpoint:    oauth2.Endpoint{AuthURL: authURL(realm), TokenURL: tokenURL(realm)},
 		RedirectURL: redirectURLString,
 		Scopes:      []string{"openid", "offline_access", "profile", "email"},
 	}
@@ -175,20 +172,20 @@ func BrowserLogin(ctx context.Context, opts BrowserLoginOptions) (TokenPair, err
 }
 
 // RefreshAccessToken uses a refresh token to obtain a new access token.
-func RefreshAccessToken(ctx context.Context, refreshToken string) (TokenPair, error) {
+func RefreshAccessToken(ctx context.Context, refreshToken, realmURL string) (TokenPair, error) {
 	refreshToken = strings.TrimSpace(refreshToken)
 	if refreshToken == "" {
 		return TokenPair{}, errors.New("refresh token is required")
 	}
 
-	tokenEndpoint, err := tokenURL()
+	realm, err := resolveBrowserLoginRealm(realmURL)
 	if err != nil {
 		return TokenPair{}, err
 	}
 
 	conf := oauth2.Config{
 		ClientID: ClientID,
-		Endpoint: oauth2.Endpoint{TokenURL: tokenEndpoint},
+		Endpoint: oauth2.Endpoint{TokenURL: tokenURL(realm)},
 	}
 	tokenSource := conf.TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken})
 	token, err := tokenSource.Token()
@@ -209,6 +206,13 @@ func RefreshAccessToken(ctx context.Context, refreshToken string) (TokenPair, er
 		RefreshToken: refresh,
 		Expiry:       token.Expiry,
 	}, nil
+}
+
+func resolveBrowserLoginRealm(realmURL string) (string, error) {
+	if strings.TrimSpace(realmURL) != "" {
+		return normalizeAndValidateRealmURL(realmURL)
+	}
+	return ResolveRealmURL("", "")
 }
 
 func openBrowser(url string) error {

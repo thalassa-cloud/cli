@@ -140,7 +140,7 @@ func TestRefreshAccessToken(t *testing.T) {
 	t.Cleanup(server.Close)
 	t.Setenv(browseroidc.ThalassaOIDCRealmEnvVar, server.URL)
 
-	tokens, err := browseroidc.RefreshAccessToken(context.Background(), "old-refresh")
+	tokens, err := browseroidc.RefreshAccessToken(context.Background(), "old-refresh", server.URL)
 	require.NoError(t, err)
 	assert.Equal(t, "new-access", tokens.AccessToken)
 	assert.Equal(t, "new-refresh", tokens.RefreshToken)
